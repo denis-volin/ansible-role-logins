@@ -26,6 +26,12 @@
     groups: "{{ item.1.groups | default(omit) }}"
     shell: "{{ item.1.shell | default('/bin/bash') }}"
     system: "{{ item.1.system | default(omit) }}"
+    password: >-
+      {{ (item.1.password | password_hash('sha512', (inventory_hostname ~ item.1.name) | hash('sha256') | truncate(16, true, '')))
+        if (item.1.password | default('', true) | length > 0)
+        else omit }}
+    update_password: "{{ item.1.update_password | default(omit) }}"
+    password_lock: "{{ item.1.password_lock | default(omit) }}"
   # Filter by `logins_create_users` variable
   loop: >-
     {{ logins_available
@@ -35,6 +41,7 @@
   loop_control:
     label: "{{ item.1.name }}"
   register: _logins_created_users
+  no_log: "{{ item.1.password is defined }}"
   ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Ensure .ssh directory exists for users
