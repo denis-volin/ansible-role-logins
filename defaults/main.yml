@@ -1,6 +1,10 @@
 ---
 # defaults file for logins
 
+# title: Configuration for the root user (password, update_password, password_lock, shell, ssh_keys)
+# required: No
+logins_root: {}
+
 # title: List of available groups and users to create
 # required: Yes
 logins_available: []
