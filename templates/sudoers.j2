@@ -1,3 +1,4 @@
+{{ ansible_managed | comment }}
 {% for entry in logins_sudo %}
   {% if entry.group is defined %}
     {% if entry.commands is defined %}
