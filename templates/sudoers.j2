@@ -1,0 +1,20 @@
+{% for entry in logins_sudo %}
+  {% if entry.group is defined %}
+    {% if entry.commands is defined %}
+      {% for command in entry.commands %}
+%{{ entry.group }} ALL=(ALL:ALL) NOPASSWD: {{ command }}
+      {% endfor %}
+    {% else %}
+%{{ entry.group }} ALL=(ALL:ALL) NOPASSWD: ALL
+    {% endif %}
+  {% endif %}
+  {% if entry.user is defined %}
+    {% if entry.commands is defined %}
+      {% for command in entry.commands %}
+{{ entry.user }} ALL=(ALL:ALL) NOPASSWD: {{ command }}
+      {% endfor %}
+    {% else %}
+{{ entry.user }} ALL=(ALL:ALL) NOPASSWD: ALL
+    {% endif %}
+  {% endif %}
+{% endfor %}
