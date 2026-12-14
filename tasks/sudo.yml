@@ -1,0 +1,25 @@
+---
+- name: Install sudo
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: logins_sudo | length > 0
+
+- name: Configure sudoers for users and groups
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: /etc/sudoers.d/ansible
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+    lstrip_blocks: true
+  when: logins_sudo | length > 0
+
+- name: Remove sudoers file when no sudo rules are configured
+  ansible.builtin.file:
+    path: /etc/sudoers.d/ansible
+    state: absent
+  when: logins_sudo | length == 0
