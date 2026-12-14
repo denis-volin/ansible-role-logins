@@ -24,17 +24,27 @@ Manage Linux groups, users, SSH `authorized_keys`, `root` access, user/group rem
 
 ## Installation
 
-Add the role to your `requirements.yml`:
+Install directly from Ansible Galaxy:
+
+```bash
+ansible-galaxy role install denis-volin.logins
+```
+
+Or add it to your `requirements.yml`:
 
 ```yaml
 roles:
+  # From Ansible Galaxy
   - name: denis-volin.logins
-    src: https://github.com/denis-volin/ansible-role-logins.git
-    scm: git
-    version: main
+
+  # Or directly from Git (e.g. pinned to a tag or branch)
+  # - name: denis-volin.logins
+  #   src: https://github.com/denis-volin/ansible-role-logins.git
+  #   scm: git
+  #   version: v1.0.0
 ```
 
-Install it with:
+Then install with:
 
 ```bash
 ansible-galaxy role install -r requirements.yml
