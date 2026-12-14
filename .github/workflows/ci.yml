@@ -54,7 +54,7 @@ jobs:
             passlib \
             molecule \
             "molecule-plugins[docker]"
-          .venv/bin/ansible-galaxy collection install community.docker
+          .venv/bin/ansible-galaxy collection install community.docker ansible.posix
 
       - name: Run molecule test
         env:
