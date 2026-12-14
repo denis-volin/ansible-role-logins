@@ -1,29 +1,55 @@
 ---
 # tasks file for logins
-- name: Install sudo
-  ansible.builtin.apt:
-    name: sudo
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
+- name: Compute effective groups to create
+  ansible.builtin.set_fact:
+    _logins_effective_groups: >-
+      {{ (logins_create_groups
+        + (logins_available
+          | subelements('users', skip_missing=true)
+          | selectattr('1.name', 'in', logins_create_users)
+          | map(attribute='0.group')
+          | list))
+        | unique
+        | list }}
+
+- name: Validate logins variables
+  ansible.builtin.assert:
+    that:
+      - logins_create_groups | difference(_logins_available_groups) | length == 0
+      - logins_create_users | difference(_logins_available_users) | length == 0
+      - logins_create_users | intersect(logins_remove_users) | length == 0
+      - _logins_effective_groups | intersect(logins_remove_groups) | length == 0
+    fail_msg: >-
+      Invalid logins configuration: ensure all logins_create_groups and logins_create_users
+      exist in logins_available and do not overlap with logins_remove_users or logins_remove_groups.
+    quiet: true
+  vars:
+    _logins_available_groups: "{{ logins_available | map(attribute='group') | list }}"
+    _logins_available_users: >-
+      {{ logins_available
+        | subelements('users', skip_missing=true)
+        | map(attribute='1.name')
+        | list }}
 
 - name: Create groups for users
   ansible.builtin.group:
     name: "{{ item.group }}"
-    gid: "{{ item.gid }}"
-  # Filter by `logins_create_groups` variable
-  loop: "{{ logins_available | selectattr('group', 'in', logins_create_groups) | list }}"
+    gid: "{{ item.gid | default(omit) }}"
+  # Filter by effective groups (`logins_create_groups` + primary groups of `logins_create_users`)
+  loop: "{{ logins_available | selectattr('group', 'in', _logins_effective_groups) | list }}"
   loop_control:
     label: "{{ item.group }}"
 
 - name: Create users
   ansible.builtin.user:
     name: "{{ item.1.name }}"
-    comment: "{{ item.1.comment }}"
+    comment: "{{ item.1.comment | default(omit) }}"
     group: "{{ item.0.group }}"
-    uid: "{{ item.1.uid }}"
+    uid: "{{ item.1.uid | default(omit) }}"
     home: "{{ item.1.home | default(omit) }}"
+    create_home: "{{ item.1.create_home | default(omit) }}"
     groups: "{{ item.1.groups | default(omit) }}"
+    append: "{{ item.1.append | default(omit) }}"
     shell: "{{ item.1.shell | default('/bin/bash') }}"
     system: "{{ item.1.system | default(omit) }}"
     password: >-
@@ -35,7 +61,7 @@
   # Filter by `logins_create_users` variable
   loop: >-
     {{ logins_available
-      | subelements('users')
+      | subelements('users', skip_missing=true)
       | selectattr('1.name', 'in', logins_create_users)
       | list }}
   loop_control:
@@ -44,38 +70,59 @@
   no_log: "{{ item.1.password is defined }}"
   ignore_errors: "{{ ansible_check_mode }}"
 
+- name: Prepare SSH key configuration for users
+  ansible.builtin.set_fact:
+    _logins_ssh_users: >-
+      {%- set result = [] -%}
+      {%- for r in _logins_created_users.results | selectattr('item.1.ssh_keys', 'defined') -%}
+        {%- set _ = result.append({
+          'name': r.item.1.name,
+          'group': r.item.0.group,
+          'home': r.home | default(r.item.1.home | default('/home/' ~ r.item.1.name, true), true),
+          'ssh_keys': r.item.1.ssh_keys,
+        }) -%}
+      {%- endfor -%}
+      {{ result }}
+
 - name: Ensure .ssh directory exists for users
   ansible.builtin.file:
-    path: "{{ item.home | default(item.item.1.home | default('/home/' ~ item.item.1.name, true), true) }}/.ssh"
+    path: "{{ item.home }}/.ssh"
     state: directory
-    owner: "{{ item.item.1.name }}"
-    group: "{{ item.item.0.group }}"
+    owner: "{{ item.name }}"
+    group: "{{ item.group }}"
     mode: "0700"
-  loop: >-
-    {{ _logins_created_users.results
-      | selectattr('item.1.ssh_keys', 'defined')
-      | list }}
+  loop: "{{ _logins_ssh_users }}"
   loop_control:
-    label: "{{ item.item.1.name }}"
+    label: "{{ item.name }}"
   ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Configure user's authorized SSH keys
   ansible.builtin.template:
     src: authorized_keys.j2
-    dest: "{{ item.home | default(item.item.1.home | default('/home/' ~ item.item.1.name, true), true) }}/.ssh/authorized_keys"
-    owner: "{{ item.item.1.name }}"
-    group: "{{ item.item.0.group }}"
+    dest: "{{ item.home }}/.ssh/authorized_keys"
+    owner: "{{ item.name }}"
+    group: "{{ item.group }}"
     mode: "0600"
     lstrip_blocks: true
   vars:
-    _logins_ssh_keys: "{{ item.item.1.ssh_keys }}"
-  loop: >-
-    {{ _logins_created_users.results
-      | selectattr('item.1.ssh_keys', 'defined')
-      | list }}
+    _logins_ssh_keys: "{{ item.ssh_keys }}"
+  loop: "{{ _logins_ssh_users }}"
   loop_control:
-    label: "{{ item.item.1.name }}"
+    label: "{{ item.name }}"
   ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Remove users
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: "{{ logins_remove_home }}"
+  loop: "{{ logins_remove_users }}"
+
+- name: Remove groups
+  ansible.builtin.group:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ logins_remove_groups }}"
 
 - name: Configure root user
   ansible.builtin.user:
@@ -114,7 +161,15 @@
     _logins_ssh_keys: "{{ logins_root.ssh_keys }}"
   when: logins_root.ssh_keys is defined
 
-- name: Allow certain users or groups to use sudo without password
+- name: Install sudo
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: logins_sudo | length > 0
+
+- name: Configure sudoers for users and groups
   ansible.builtin.template:
     src: sudoers.j2
     dest: /etc/sudoers.d/ansible
@@ -123,3 +178,10 @@
     mode: "0440"
     validate: visudo -cf %s
     lstrip_blocks: true
+  when: logins_sudo | length > 0
+
+- name: Remove sudoers file when no sudo rules are configured
+  ansible.builtin.file:
+    path: /etc/sudoers.d/ansible
+    state: absent
+  when: logins_sudo | length == 0

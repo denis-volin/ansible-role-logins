@@ -17,6 +17,18 @@ logins_create_groups: []
 # required: Yes
 logins_create_users: []
 
-# title: For which groups or users allow passwordless sudo
+# title: Users to remove from the system
+# required: No
+logins_remove_users: []
+
+# title: Groups to remove from the system
+# required: No
+logins_remove_groups: []
+
+# title: Whether to remove home directories when removing users
+# required: No
+logins_remove_home: false
+
+# title: For which groups or users allow sudo
 # required: Yes
 logins_sudo: []
