@@ -254,4 +254,4 @@ MIT
 
 ## Author Information
 
-Denis Volin (<denis@volin.me>)
+Denis Volin (<denis@volin.me>) & Gemini 4 Neon <3
