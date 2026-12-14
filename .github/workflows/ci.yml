@@ -1,0 +1,59 @@
+---
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: ansible-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Run ansible-lint
+        run: uvx ansible-lint --profile production
+
+  molecule:
+    name: "molecule (${{ matrix.distro }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distro:
+          - bookworm
+          - trixie
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install test dependencies
+        run: |
+          uv venv .venv
+          uv pip install --python .venv/bin/python \
+            ansible-core \
+            passlib \
+            molecule \
+            "molecule-plugins[docker]"
+          .venv/bin/ansible-galaxy collection install community.docker
+
+      - name: Run molecule test
+        env:
+          MOLECULE_DISTRO: ${{ matrix.distro }}
+        run: |
+          source .venv/bin/activate
+          molecule test

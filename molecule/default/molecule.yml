@@ -1,0 +1,29 @@
+---
+driver:
+  name: docker
+platforms:
+  - name: "logins-${MOLECULE_DISTRO:-trixie}"
+    image: "debian:${MOLECULE_DISTRO:-trixie}"
+    pre_build_image: true
+    command: sleep infinity
+provisioner:
+  name: ansible
+  config_options:
+    defaults:
+      callbacks_enabled: profile_tasks
+  inventory:
+    host_vars:
+      "logins-${MOLECULE_DISTRO:-trixie}":
+        ansible_user: root
+verifier:
+  name: ansible
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - idempotence
+    - verify
+    - destroy

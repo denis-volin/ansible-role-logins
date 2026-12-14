@@ -1,0 +1,64 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: false
+  vars:
+    logins_root:
+      password: "RootSecret123!"
+      shell: /bin/bash
+      ssh_keys:
+        - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIroot root@admin"
+    logins_available:
+      - group: admins
+        gid: 2100
+        users:
+          - name: alice
+            comment: Alice Admin
+            uid: 2101
+            password: "AliceSecret123!"
+            ssh_keys:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIalice alice@laptop"
+              - 'command="/bin/true",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIbackup backup@ci'
+          - name: bob
+            groups:
+              - adm
+            append: true
+            password: "BobInitial123!"
+            update_password: on_create
+            ssh_keys:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIbob bob@host"
+      - group: devs
+        users:
+          - name: revoked
+            password_lock: true
+            ssh_keys: []
+          - name: svc
+            system: true
+            create_home: false
+            home: /nonexistent
+            shell: /usr/sbin/nologin
+      - group: emptygroup
+    logins_create_groups:
+      - emptygroup
+    logins_create_users:
+      - alice
+      - bob
+      - revoked
+      - svc
+    logins_remove_users:
+      - legacy_user
+    logins_remove_groups:
+      - legacy_group
+    logins_remove_home: true
+    logins_sudo:
+      - group: admins
+      - group: devs
+        nopasswd: false
+        commands:
+          - /usr/bin/systemctl status
+      - user: bob
+        nopasswd: false
+  tasks:
+    - name: Include logins role
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
