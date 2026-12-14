@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/denis-volin/ansible-role-logins/actions/workflows/ci.yml/badge.svg)](https://github.com/denis-volin/ansible-role-logins/actions/workflows/ci.yml)
 
-Manage Linux groups, users, SSH `authorized_keys`, `root` access, user/group removal, and `sudoers` rules on Debian systems.
+Manage Linux groups, users, SSH `authorized_keys`, `root` access, user/group removal, and `sudoers` rules.
 
 ## Features
 
@@ -17,7 +17,7 @@ Manage Linux groups, users, SSH `authorized_keys`, `root` access, user/group rem
 ## Requirements
 
 - **Ansible**: `>= 2.15.0`
-- **Target OS**: Debian 12 (`bookworm`) or Debian 13 (`trixie`)
+- **Target OS**: Debian 12 (`bookworm`), Debian 13 (`trixie`), Ubuntu 22.04 (`jammy`), Ubuntu 24.04 (`noble`), EL 9 & 10 (RHEL, AlmaLinux, Rocky Linux)
 - **Privilege escalation**: `become: true` (`gather_facts` is not required)
 - **Control node**: `passlib` Python package is required if you set plaintext `password` values on Python 3.13+ (where stdlib `crypt` was removed)
 - **External collections**: none (uses `ansible.builtin` only)
@@ -60,7 +60,7 @@ ansible-galaxy role install -r requirements.yml
 - **Plaintext passwords & idempotency**: Pass plaintext passwords (ideally encrypted with Ansible Vault) in `password`. The role hashes them with SHA-512 using a deterministic salt derived from `inventory_hostname` and the username, so repeated runs stay idempotent. Tasks that set a password automatically enable `no_log: true`.
 - **Validation guards**: Before making changes, the role asserts that every name in `logins_create_groups` and `logins_create_users` exists in `logins_available`, and that no user or group appears in both create and remove lists (including auto-included primary groups).
 - **Removal order**: `logins_remove_users` runs before `logins_remove_groups`, so removing a user along with their primary group succeeds cleanly. Home directories are kept by default unless `logins_remove_home: true`.
-- **`sudoers` lifecycle**: When `logins_sudo` is non-empty, the role installs `sudo` via `apt` and templates `/etc/sudoers.d/ansible` (`0440`, validated with `visudo -cf`). When `logins_sudo` is empty (`[]`), the role skips installing `sudo` and removes `/etc/sudoers.d/ansible` if present.
+- **`sudoers` lifecycle**: When `logins_sudo` is non-empty, the role installs `sudo` using the system package manager and templates `/etc/sudoers.d/ansible` (`0440`, validated with `visudo -cf`). When `logins_sudo` is empty (`[]`), the role skips installing `sudo` and removes `/etc/sudoers.d/ansible` if present.
 - **Check mode (`--check`)**: On a fresh host where users don't exist yet, `ignore_errors: "{{ ansible_check_mode }}"` prevents user/SSH tasks from aborting `--check` runs.
 
 ## Role Variables
@@ -241,11 +241,12 @@ Lint the role with `ansible-lint`:
 ansible-lint --profile production
 ```
 
-Run the Molecule Docker test suite (defaults to Debian `trixie`; set `MOLECULE_DISTRO=bookworm` for Debian 12):
+Run the Molecule Docker test suite (defaults to `debian:trixie`; override with `MOLECULE_IMAGE`):
 
 ```bash
 molecule test
-MOLECULE_DISTRO=bookworm molecule test
+MOLECULE_IMAGE=ubuntu:24.04 molecule test
+MOLECULE_IMAGE=almalinux:9 molecule test
 ```
 
 ## License

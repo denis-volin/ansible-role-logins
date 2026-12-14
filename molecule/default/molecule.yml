@@ -2,8 +2,8 @@
 driver:
   name: docker
 platforms:
-  - name: "logins-${MOLECULE_DISTRO:-trixie}"
-    image: "debian:${MOLECULE_DISTRO:-trixie}"
+  - name: logins-test
+    image: "${MOLECULE_IMAGE:-debian:trixie}"
     pre_build_image: true
     command: sleep infinity
 provisioner:
@@ -13,7 +13,7 @@ provisioner:
       callbacks_enabled: profile_tasks
   inventory:
     host_vars:
-      "logins-${MOLECULE_DISTRO:-trixie}":
+      logins-test:
         ansible_user: root
 verifier:
   name: ansible

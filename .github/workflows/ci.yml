@@ -27,14 +27,18 @@ jobs:
         run: uvx ansible-lint --profile production
 
   molecule:
-    name: "molecule (${{ matrix.distro }})"
+    name: "molecule (${{ matrix.image }})"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        distro:
-          - bookworm
-          - trixie
+        image:
+          - debian:bookworm
+          - debian:trixie
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - almalinux:9
+          - almalinux:10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,7 +58,7 @@ jobs:
 
       - name: Run molecule test
         env:
-          MOLECULE_DISTRO: ${{ matrix.distro }}
+          MOLECULE_IMAGE: ${{ matrix.image }}
         run: |
           source .venv/bin/activate
           molecule test

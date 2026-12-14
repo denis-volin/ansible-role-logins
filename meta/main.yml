@@ -12,6 +12,14 @@ galaxy_info:
       versions:
         - bookworm
         - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: EL
+      versions:
+        - "9"
+        - "10"
 
   galaxy_tags:
     - system
@@ -20,4 +28,3 @@ galaxy_info:
     - ssh
     - sudo
     - linux
-    - debian

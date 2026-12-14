@@ -6,7 +6,11 @@
     - name: Install python3 for Ansible
       ansible.builtin.raw: >-
         test -e /usr/bin/python3 ||
-        (apt-get update && apt-get install -y --no-install-recommends python3)
+        if command -v apt-get >/dev/null 2>&1; then
+          apt-get update && apt-get install -y --no-install-recommends python3;
+        elif command -v dnf >/dev/null 2>&1; then
+          dnf install -y python3;
+        fi
       changed_when: false
 
     - name: Create legacy group to test removal

@@ -1,10 +1,26 @@
 ---
-- name: Install sudo
+- name: Gather package manager fact
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - "!min"
+      - pkg_mgr
+  when:
+    - logins_sudo | length > 0
+    - ansible_facts.pkg_mgr is not defined
+
+- name: Update apt package cache
   ansible.builtin.apt:
-    name: sudo
-    state: present
     update_cache: true
     cache_valid_time: 3600
+  when:
+    - logins_sudo | length > 0
+    - ansible_facts.pkg_mgr == 'apt'
+
+- name: Install sudo
+  ansible.builtin.package:
+    name: sudo
+    state: present
   when: logins_sudo | length > 0
 
 - name: Configure sudoers for users and groups
