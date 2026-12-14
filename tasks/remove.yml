@@ -1,0 +1,13 @@
+---
+- name: Remove users
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: "{{ logins_remove_home }}"
+  loop: "{{ logins_remove_users }}"
+
+- name: Remove groups
+  ansible.builtin.group:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ logins_remove_groups }}"

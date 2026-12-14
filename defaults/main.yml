@@ -1,18 +1,9 @@
 ---
-# defaults file for logins
-
-# title: List of available groups and users to create
-# required: Yes
+logins_root: {}
 logins_available: []
-
-# title: Which groups from `logins_available` variable to create
-# required: Yes
 logins_create_groups: []
-
-# title: Which users from `logins_available` variable to create
-# required: Yes
 logins_create_users: []
-
-# title: For which groups or users allow passwordless sudo
-# required: Yes
+logins_remove_users: []
+logins_remove_groups: []
+logins_remove_home: false
 logins_sudo: []

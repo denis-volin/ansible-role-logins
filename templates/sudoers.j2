@@ -1,20 +1,22 @@
+{{ ansible_managed | comment }}
 {% for entry in logins_sudo %}
+  {% set _nopasswd = 'NOPASSWD: ' if (entry.nopasswd | default(true)) else '' %}
   {% if entry.group is defined %}
     {% if entry.commands is defined %}
       {% for command in entry.commands %}
-%{{ entry.group }} ALL=(ALL:ALL) NOPASSWD: {{ command }}
+%{{ entry.group }} ALL=(ALL:ALL) {{ _nopasswd }}{{ command }}
       {% endfor %}
     {% else %}
-%{{ entry.group }} ALL=(ALL:ALL) NOPASSWD: ALL
+%{{ entry.group }} ALL=(ALL:ALL) {{ _nopasswd }}ALL
     {% endif %}
   {% endif %}
   {% if entry.user is defined %}
     {% if entry.commands is defined %}
       {% for command in entry.commands %}
-{{ entry.user }} ALL=(ALL:ALL) NOPASSWD: {{ command }}
+{{ entry.user }} ALL=(ALL:ALL) {{ _nopasswd }}{{ command }}
       {% endfor %}
     {% else %}
-{{ entry.user }} ALL=(ALL:ALL) NOPASSWD: ALL
+{{ entry.user }} ALL=(ALL:ALL) {{ _nopasswd }}ALL
     {% endif %}
   {% endif %}
 {% endfor %}

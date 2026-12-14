@@ -1,6 +1,7 @@
+---
 galaxy_info:
   role_name: logins
-  description: ""
+  description: Manage Linux users, groups, SSH authorized keys, root access, and sudoers
   author: denis-volin
   license: MIT
 
@@ -11,5 +12,19 @@ galaxy_info:
       versions:
         - bookworm
         - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: EL
+      versions:
+        - "9"
+        - "10"
 
-  galaxy_tags: []
+  galaxy_tags:
+    - system
+    - users
+    - groups
+    - ssh
+    - sudo
+    - linux

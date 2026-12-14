@@ -1,0 +1,80 @@
+---
+- name: Create groups for users
+  ansible.builtin.group:
+    name: "{{ item.group }}"
+    gid: "{{ item.gid | default(omit) }}"
+  # Filter by effective groups (`logins_create_groups` + primary groups of `logins_create_users`)
+  loop: "{{ logins_available | selectattr('group', 'in', _logins_effective_groups) | list }}"
+  loop_control:
+    label: "{{ item.group }}"
+
+- name: Create users
+  ansible.builtin.user:
+    name: "{{ item.1.name }}"
+    comment: "{{ item.1.comment | default(omit) }}"
+    group: "{{ item.0.group }}"
+    uid: "{{ item.1.uid | default(omit) }}"
+    home: "{{ item.1.home | default(omit) }}"
+    create_home: "{{ item.1.create_home | default(omit) }}"
+    groups: "{{ item.1.groups | default(omit) }}"
+    append: "{{ item.1.append | default(omit) }}"
+    shell: "{{ item.1.shell | default('/bin/bash') }}"
+    system: "{{ item.1.system | default(omit) }}"
+    password: >-
+      {{ (item.1.password | password_hash('sha512', (inventory_hostname ~ item.1.name) | hash('sha256') | truncate(16, true, '')))
+        if (item.1.password | default('', true) | length > 0)
+        else omit }}
+    update_password: "{{ item.1.update_password | default(omit) }}"
+    password_lock: "{{ item.1.password_lock | default(omit) }}"
+  # Filter by `logins_create_users` variable
+  loop: >-
+    {{ logins_available
+      | subelements('users', skip_missing=true)
+      | selectattr('1.name', 'in', logins_create_users)
+      | list }}
+  loop_control:
+    label: "{{ item.1.name }}"
+  register: _logins_created_users
+  no_log: "{{ item.1.password is defined }}"
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Prepare SSH key configuration for users
+  ansible.builtin.set_fact:
+    _logins_ssh_users: >-
+      {%- set result = [] -%}
+      {%- for r in _logins_created_users.results | selectattr('item.1.ssh_keys', 'defined') -%}
+        {%- set _ = result.append({
+          'name': r.item.1.name,
+          'group': r.item.0.group,
+          'home': r.home | default(r.item.1.home | default('/home/' ~ r.item.1.name, true), true),
+          'ssh_keys': r.item.1.ssh_keys,
+        }) -%}
+      {%- endfor -%}
+      {{ result }}
+
+- name: Ensure .ssh directory exists for users
+  ansible.builtin.file:
+    path: "{{ item.home }}/.ssh"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.group }}"
+    mode: "0700"
+  loop: "{{ _logins_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Configure user's authorized SSH keys
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "{{ item.home }}/.ssh/authorized_keys"
+    owner: "{{ item.name }}"
+    group: "{{ item.group }}"
+    mode: "0600"
+    lstrip_blocks: true
+  vars:
+    _logins_ssh_keys: "{{ item.ssh_keys }}"
+  loop: "{{ _logins_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  ignore_errors: "{{ ansible_check_mode }}"

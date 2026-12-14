@@ -1,0 +1,31 @@
+---
+- name: Compute effective groups to create
+  ansible.builtin.set_fact:
+    _logins_effective_groups: >-
+      {{ (logins_create_groups
+        + (logins_available
+          | subelements('users', skip_missing=true)
+          | selectattr('1.name', 'in', logins_create_users)
+          | map(attribute='0.group')
+          | list))
+        | unique
+        | list }}
+
+- name: Validate logins variables
+  ansible.builtin.assert:
+    that:
+      - logins_create_groups | difference(_logins_available_groups) | length == 0
+      - logins_create_users | difference(_logins_available_users) | length == 0
+      - logins_create_users | intersect(logins_remove_users) | length == 0
+      - _logins_effective_groups | intersect(logins_remove_groups) | length == 0
+    fail_msg: >-
+      Invalid logins configuration: ensure all logins_create_groups and logins_create_users
+      exist in logins_available and do not overlap with logins_remove_users or logins_remove_groups.
+    quiet: true
+  vars:
+    _logins_available_groups: "{{ logins_available | map(attribute='group') | list }}"
+    _logins_available_users: >-
+      {{ logins_available
+        | subelements('users', skip_missing=true)
+        | map(attribute='1.name')
+        | list }}

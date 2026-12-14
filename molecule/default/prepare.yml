@@ -1,0 +1,71 @@
+---
+- name: Prepare container for testing
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install python3 for Ansible
+      ansible.builtin.raw: >-
+        test -e /usr/bin/python3 ||
+        if command -v apt-get >/dev/null 2>&1; then
+          apt-get update && apt-get install -y --no-install-recommends python3;
+        elif command -v dnf >/dev/null 2>&1; then
+          dnf install -y python3;
+        fi
+      changed_when: false
+
+    - name: Create legacy group to test removal
+      ansible.builtin.group:
+        name: legacy_group
+        state: present
+
+    - name: Create legacy user to test removal
+      ansible.builtin.user:
+        name: legacy_user
+        group: legacy_group
+        create_home: true
+        state: present
+
+    - name: Create extra supplementary group to test append
+      ansible.builtin.group:
+        name: extra_sup
+        state: present
+
+    - name: Pre-create bob in extra_sup to test append behavior
+      ansible.builtin.user:
+        name: bob
+        groups:
+          - extra_sup
+        state: present
+
+    - name: Pre-create alice and revoked users to test authorized_keys exclusivity
+      ansible.builtin.user:
+        name: "{{ item }}"
+        create_home: true
+        state: present
+      loop:
+        - alice
+        - revoked
+
+    - name: Create .ssh directories for pre-seeded keys
+      ansible.builtin.file:
+        path: "/home/{{ item }}/.ssh"
+        state: directory
+        owner: "{{ item }}"
+        mode: "0700"
+      loop:
+        - alice
+        - revoked
+
+    - name: Seed rogue authorized_keys for alice
+      ansible.builtin.copy:
+        content: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIrogue rogue@attacker\n"
+        dest: /home/alice/.ssh/authorized_keys
+        owner: alice
+        mode: "0600"
+
+    - name: Seed stale authorized_keys for revoked
+      ansible.builtin.copy:
+        content: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIstale stale@old\n"
+        dest: /home/revoked/.ssh/authorized_keys
+        owner: revoked
+        mode: "0600"

@@ -1,0 +1,37 @@
+---
+- name: Configure root user
+  ansible.builtin.user:
+    name: root
+    password: >-
+      {{ (logins_root.password | password_hash('sha512', (inventory_hostname ~ 'root') | hash('sha256') | truncate(16, true, '')))
+        if (logins_root.password | default('', true) | length > 0)
+        else omit }}
+    update_password: "{{ logins_root.update_password | default(omit) }}"
+    password_lock: "{{ logins_root.password_lock | default(omit) }}"
+    shell: "{{ logins_root.shell | default(omit) }}"
+  when: >-
+    logins_root.password is defined
+    or logins_root.password_lock is defined
+    or logins_root.shell is defined
+  no_log: "{{ logins_root.password is defined }}"
+
+- name: Ensure .ssh directory exists for root
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: logins_root.ssh_keys is defined
+
+- name: Configure root's authorized SSH keys
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: /root/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: "0600"
+    lstrip_blocks: true
+  vars:
+    _logins_ssh_keys: "{{ logins_root.ssh_keys }}"
+  when: logins_root.ssh_keys is defined

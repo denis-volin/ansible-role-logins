@@ -1,0 +1,188 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Gather passwd database
+      ansible.builtin.getent:
+        database: passwd
+
+    - name: Gather group database
+      ansible.builtin.getent:
+        database: group
+
+    - name: Gather shadow database
+      ansible.builtin.getent:
+        database: shadow
+
+    - name: Assert groups were created and removed properly
+      ansible.builtin.assert:
+        that:
+          - "'admins' in ansible_facts.getent_group"
+          - ansible_facts.getent_group.admins[1] == '2100'
+          - "'devs' in ansible_facts.getent_group"
+          - "'emptygroup' in ansible_facts.getent_group"
+          - "'legacy_group' not in ansible_facts.getent_group"
+
+    - name: Assert users were created, configured, and removed properly
+      ansible.builtin.assert:
+        that:
+          - "'alice' in ansible_facts.getent_passwd"
+          - ansible_facts.getent_passwd.alice[1] == '2101'
+          - ansible_facts.getent_passwd.alice[3] == 'Alice Admin'
+          - ansible_facts.getent_shadow.alice[0].startswith('$6$')
+          - "'bob' in ansible_facts.getent_passwd"
+          - "'bob' in ansible_facts.getent_group.adm[2].split(',')"
+          - "'bob' in ansible_facts.getent_group.extra_sup[2].split(',')"
+          - "'revoked' in ansible_facts.getent_passwd"
+          - ansible_facts.getent_shadow.revoked[0].startswith('!')
+          - "'svc' in ansible_facts.getent_passwd"
+          - ansible_facts.getent_passwd.svc[4] == '/nonexistent'
+          - ansible_facts.getent_passwd.svc[5] == '/usr/sbin/nologin'
+          - "'legacy_user' not in ansible_facts.getent_passwd"
+          - ansible_facts.getent_shadow.root[0].startswith('$6$')
+          - ansible_facts.getent_passwd.root[5] == '/bin/bash'
+
+    - name: Check removed home directory and non-existent service home
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /home/legacy_user
+        - /nonexistent
+      register: _verify_absent_paths
+
+    - name: Assert absent paths do not exist
+      ansible.builtin.assert:
+        that:
+          - not item.stat.exists
+      loop: "{{ _verify_absent_paths.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Check .ssh directory modes
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop:
+        - { path: /home/alice/.ssh, owner: alice }
+        - { path: /home/revoked/.ssh, owner: revoked }
+        - { path: /root/.ssh, owner: root }
+      register: _verify_ssh_dirs
+
+    - name: Assert .ssh directory ownership and mode 0700
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isdir
+          - item.stat.pw_name == item.item.owner
+          - item.stat.mode == '0700'
+      loop: "{{ _verify_ssh_dirs.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+
+    - name: Check authorized_keys files
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop:
+        - { path: /home/alice/.ssh/authorized_keys, owner: alice }
+        - { path: /home/revoked/.ssh/authorized_keys, owner: revoked }
+        - { path: /root/.ssh/authorized_keys, owner: root }
+      register: _verify_auth_keys_stat
+
+    - name: Assert authorized_keys ownership and mode 0600
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == item.item.owner
+          - item.stat.mode == '0600'
+      loop: "{{ _verify_auth_keys_stat.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+
+    - name: Read authorized_keys contents
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /home/alice/.ssh/authorized_keys
+        - /home/revoked/.ssh/authorized_keys
+        - /root/.ssh/authorized_keys
+      register: _verify_auth_keys_content
+
+    - name: Assert authorized_keys contents and exclusivity
+      ansible.builtin.assert:
+        that:
+          - "'Ansible managed' in _alice_keys"
+          - "'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIalice alice@laptop' in _alice_keys"
+          - "'command=\"/bin/true\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIbackup backup@ci' in _alice_keys"
+          - "'rogue@attacker' not in _alice_keys"
+          - "'Ansible managed' in _revoked_keys"
+          - "'stale@old' not in _revoked_keys"
+          - "'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIroot root@admin' in _root_keys"
+      vars:
+        _alice_keys: "{{ _verify_auth_keys_content.results[0].content | b64decode }}"
+        _revoked_keys: "{{ _verify_auth_keys_content.results[1].content | b64decode }}"
+        _root_keys: "{{ _verify_auth_keys_content.results[2].content | b64decode }}"
+
+    - name: Check /etc/sudoers.d/ansible stat and content
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/ansible
+      register: _verify_sudoers_stat
+
+    - name: Read /etc/sudoers.d/ansible
+      ansible.builtin.slurp:
+        src: /etc/sudoers.d/ansible
+      register: _verify_sudoers_content
+
+    - name: Validate /etc/sudoers.d/ansible with visudo
+      ansible.builtin.command:
+        cmd: visudo -cf /etc/sudoers.d/ansible
+      changed_when: false
+
+    - name: Assert sudoers rules and permissions
+      ansible.builtin.assert:
+        that:
+          - _verify_sudoers_stat.stat.exists
+          - _verify_sudoers_stat.stat.mode == '0440'
+          - "'%admins ALL=(ALL:ALL) NOPASSWD: ALL' in _sudoers"
+          - "'%devs ALL=(ALL:ALL) /usr/bin/systemctl status' in _sudoers"
+          - "'bob ALL=(ALL:ALL) ALL' in _sudoers"
+          - "'NOPASSWD: /usr/bin/systemctl status' not in _sudoers"
+      vars:
+        _sudoers: "{{ _verify_sudoers_content.content | b64decode }}"
+
+    - name: Verify validation fails on unknown user typo
+      block:
+        - name: Run validate.yml with invalid user
+          ansible.builtin.include_role:
+            name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: validate.yml
+          vars:
+            logins_available:
+              - group: admins
+                users:
+                  - name: alice
+            logins_create_users:
+              - nonexistent_typo
+        - name: Fail if validation did not catch typo
+          ansible.builtin.fail:
+            msg: Expected validation to fail for unknown user
+      rescue:
+        - name: Confirm validation failed as expected
+          ansible.builtin.debug:
+            msg: "Validation properly rejected unknown user"
+
+    - name: Verify sudoers file is removed when logins_sudo is empty
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+        tasks_from: sudo.yml
+      vars:
+        logins_sudo: []
+
+    - name: Check /etc/sudoers.d/ansible after cleanup
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/ansible
+      register: _verify_sudoers_removed
+
+    - name: Assert /etc/sudoers.d/ansible was removed
+      ansible.builtin.assert:
+        that:
+          - not _verify_sudoers_removed.stat.exists

@@ -1,64 +1,28 @@
 ---
 # tasks file for logins
-- name: Install sudo
-  ansible.builtin.apt:
-    name: sudo
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
+- name: Validate logins configuration
+  ansible.builtin.import_tasks: validate.yml
+  tags:
+    - logins_validate
+    - logins_users
+    - logins_remove
 
-- name: Create groups for users
-  ansible.builtin.group:
-    name: "{{ item.group }}"
-    gid: "{{ item.gid }}"
-  # Filter by `logins_create_groups` variable
-  loop: "{{ logins_available | selectattr('group', 'in', logins_create_groups) | list }}"
-  loop_control:
-    label: "{{ item.group }}"
+- name: Manage root user
+  ansible.builtin.import_tasks: root.yml
+  tags:
+    - logins_root
 
-- name: Create users
-  ansible.builtin.user:
-    name: "{{ item.1.name }}"
-    comment: "{{ item.1.comment }}"
-    group: "{{ item.0.group }}"
-    uid: "{{ item.1.uid }}"
-    home: "{{ item.1.home | default(omit) }}"
-    groups: "{{ item.1.groups | default(omit) }}"
-    shell: "{{ item.1.shell | default('/bin/bash') }}"
-    system: "{{ item.1.system | default(omit) }}"
-  # Filter by `logins_create_users` variable
-  loop: >-
-    {{ logins_available
-      | subelements('users')
-      | selectattr('1.name', 'in', logins_create_users)
-      | list }}
-  loop_control:
-    label: "{{ item.1.name }}"
-  ignore_errors: "{{ ansible_check_mode }}"
+- name: Manage groups, users, and SSH keys
+  ansible.builtin.import_tasks: users.yml
+  tags:
+    - logins_users
 
-- name: Add user's public SSH keys
-  ansible.posix.authorized_key:
-    user: "{{ item.0.name }}"
-    key: "{{ item.1 }}"
-  # Filter by `logins_create_users` variable
-  loop: >-
-    {{ logins_available
-      | subelements('users')
-      | selectattr('1.name', 'in', logins_create_users)
-      | map('last')
-      | list
-      | subelements('ssh_keys')
-      | list }}
-  loop_control:
-    label: "{{ item.1 }}"
-  ignore_errors: "{{ ansible_check_mode }}"
+- name: Remove users and groups
+  ansible.builtin.import_tasks: remove.yml
+  tags:
+    - logins_remove
 
-- name: Allow certain users or groups to use sudo without password
-  ansible.builtin.template:
-    src: sudoers.j2
-    dest: /etc/sudoers.d/ansible
-    owner: root
-    group: root
-    mode: "0440"
-    validate: visudo -cf %s
-    lstrip_blocks: true
+- name: Manage sudo configuration
+  ansible.builtin.import_tasks: sudo.yml
+  tags:
+    - logins_sudo

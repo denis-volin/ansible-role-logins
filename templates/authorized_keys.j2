@@ -1,0 +1,4 @@
+{{ ansible_managed | comment }}
+{% for key in _logins_ssh_keys | default([], true) %}
+{{ key | trim }}
+{% endfor %}
